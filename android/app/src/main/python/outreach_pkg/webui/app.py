@@ -86,6 +86,13 @@ def _run_android_job_in_thread(cmd: list[str], label: str):
     handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
     root_log = logging.getLogger()
     root_log.addHandler(handler)
+    from core import events as _core_events
+
+    def _emit_android_evt(etype: str, payload_json: str):
+        with _run["lock"]:
+            _run["events"].append((etype, payload_json))
+
+    _core_events.set_sink(_emit_android_evt)
     try:
         with _run["lock"]:
             _run["events"].append(("log", f"Starting {label}..."))
@@ -105,6 +112,7 @@ def _run_android_job_in_thread(cmd: list[str], label: str):
         with _run["lock"]:
             _run["events"].append(("log", f"Error in {label}: {exc}"))
     finally:
+        _core_events.set_sink(None)
         root_log.removeHandler(handler)
         with _run["lock"]:
             _run["done"] = True

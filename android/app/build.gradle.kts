@@ -14,8 +14,8 @@ android {
         applicationId = "com.tomeygeneral.elgrande"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1828
-        versionName = "0.18.28"
+        versionCode = 1829
+        versionName = "0.18.29"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

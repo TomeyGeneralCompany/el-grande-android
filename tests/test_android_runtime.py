@@ -174,5 +174,111 @@ class AndroidRuntimeTests(unittest.TestCase):
                     os.environ["OUTLEAD_ENV_FILE"] = old_env_path
 
 
+    def test_android_maps_webview_scraper_end_to_end(self):
+        from core import events
+        from scraper import android_maps
+        from storage import store
+
+        class _FakeKotlinBridge:
+            @staticmethod
+            def isAvailable():
+                return True
+
+            @staticmethod
+            def scrapeMapsQuery(query, limit):
+                return json.dumps({
+                    "ok": True,
+                    "outcome": "ok",
+                    "listings": [
+                        {
+                            "name": "North Coast Welding LLC",
+                            "category": "Welder",
+                            "address": "123 River St, Manistee, MI 49660",
+                            "phone_text": "(231) 555-0142",
+                            "phone_id": "phone:tel:+12315550142",
+                            "website": "https://northcoastwelding.example",
+                            "rating_blob": "4.8(37)",
+                            "open_label": "Open now",
+                            "maps_url": "https://www.google.com/maps/place/North+Coast+Welding/@44.24,-86.32",
+                        },
+                        {
+                            "name": "Closed Garage",
+                            "category": "Auto repair shop",
+                            "address": "99 Old Rd, Manistee, MI",
+                            "phone_text": "",
+                            "website": "",
+                            "rating_blob": "3.1(4)",
+                            "open_label": "Permanently closed",
+                            "maps_url": "https://www.google.com/maps/place/Closed+Garage/@44.24,-86.33",
+                        },
+                    ],
+                })
+
+            @staticmethod
+            def scrapeMapsPlace(url):
+                return json.dumps({
+                    "ok": True,
+                    "outcome": "ok",
+                    "listing": {
+                        "name": "Harbor Marine Service",
+                        "category": "Marine repair",
+                        "address": "450 Lake Blvd, Manistee, MI",
+                        "phone_id": "phone:tel:+12315550199",
+                        "website": "https://harbormarine.example",
+                        "rating_blob": "4.9(112)",
+                        "open_label": "Open",
+                        "maps_url": url,
+                    },
+                })
+
+        emitted = []
+        old_home = os.environ.get("OUTLEAD_HOME")
+        with tempfile.TemporaryDirectory() as td:
+            os.environ["OUTLEAD_HOME"] = td
+            import importlib
+            import config as cfg
+            old_db = cfg.DB_PATH
+            cfg.DB_PATH = Path(td) / "leads.db"
+            store.DB_PATH = cfg.DB_PATH
+            try:
+                android_maps.set_bridge_override(_FakeKotlinBridge)
+                events.set_sink(lambda etype, payload: emitted.append((etype, json.loads(payload))))
+                with store.connect() as conn:
+                    leads = []
+                    outcome = android_maps.scrape_query_android(
+                        conn,
+                        "welding in Manistee MI",
+                        leads,
+                        limit=10,
+                        filters={"skip_closed": True, "require_website": True},
+                    )
+                    self.assertEqual(outcome, "ok")
+                    self.assertEqual(len(leads), 1)
+                    self.assertEqual(leads[0].name, "North Coast Welding LLC")
+                    self.assertEqual(leads[0].website, "https://northcoastwelding.example")
+                    self.assertEqual(leads[0].rating, 4.8)
+                    self.assertEqual(leads[0].reviews, 37)
+                    self.assertEqual(len(emitted), 1)
+                    self.assertEqual(emitted[0][0], "lead")
+
+                    single = []
+                    o2 = android_maps.scrape_place_android(
+                        conn,
+                        "https://www.google.com/maps/place/Harbor+Marine/@44.25,-86.34",
+                        single,
+                    )
+                    self.assertEqual(o2, "ok")
+                    self.assertEqual(len(single), 1)
+                    self.assertEqual(single[0].phone, "+12315550199")
+            finally:
+                android_maps.set_bridge_override(None)
+                events.set_sink(None)
+                cfg.DB_PATH = old_db
+                store.DB_PATH = old_db
+                if old_home is None:
+                    os.environ.pop("OUTLEAD_HOME", None)
+                else:
+                    os.environ["OUTLEAD_HOME"] = old_home
+
 if __name__ == "__main__":
     unittest.main()

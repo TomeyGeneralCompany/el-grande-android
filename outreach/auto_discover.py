@@ -233,7 +233,10 @@ def _discover_google_via_places_api(conn, query: str, api_key: str, *,
 
 def _discover_google_via_playwright(conn, queries: list[str], *,
                                     limit_per_query: int, now: str) -> list[dict]:
-    """Run headless Google Maps scraping for each query when Playwright is installed."""
+    """Run headless Google Maps scraping via Android WebView or desktop Playwright."""
+    if os.environ.get("EL_GRANDE_ANDROID") == "1":
+        from scraper.android_maps import discover_google_android
+        return discover_google_android(conn, queries, limit_per_query=limit_per_query, now=now)
     try:
         from core.browser import maps_session
         from core.reliability import BlockDetected

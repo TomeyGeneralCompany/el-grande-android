@@ -6,6 +6,7 @@ Google Maps local business discovery runner for El Grande.
 from __future__ import annotations
 
 import argparse
+import os
 from datetime import datetime
 
 from config import RATE
@@ -119,33 +120,53 @@ def main(argv=None) -> int:
     run_leads: list = []
     outcome = "ok"
     try:
-        with maps_session(warm=True, headless=args.headless) as page:
+        if os.environ.get("EL_GRANDE_ANDROID") == "1":
+            from scraper import android_maps
+            filters = {
+                "min_rating": args.min_rating,
+                "require_website": args.with_website,
+                "skip_closed": args.skip_closed,
+            }
             if args.url:
-                listing = Listing(name="Maps listing", url=args.url, place_key=place_key_from_url(args.url))
-                lead = extract_lead(page, listing, args.url)
-                if lead and lead_passes(
-                    lead,
-                    min_rating=args.min_rating,
-                    require_website=args.with_website,
-                    skip_closed=args.skip_closed,
-                ):
-                    now = datetime.now().isoformat(timespec="seconds")
-                    store.save_lead(conn, lead, now)
-                    run_leads.append(lead)
-                    events.emit(events.LEAD, {"name": lead.name, "website": lead.website, "phone": lead.phone})
+                outcome = android_maps.scrape_place_android(
+                    conn, args.url, run_leads, filters=filters
+                )
             else:
-                outcome = scrape_query(
-                    page,
+                outcome = android_maps.scrape_query_android(
                     conn,
                     args.query.strip(),
                     run_leads,
                     limit=max(1, int(args.limit)),
-                    filters={
-                        "min_rating": args.min_rating,
-                        "require_website": args.with_website,
-                        "skip_closed": args.skip_closed,
-                    },
+                    filters=filters,
                 )
+        else:
+            with maps_session(warm=True, headless=args.headless) as page:
+                if args.url:
+                    listing = Listing(name="Maps listing", url=args.url, place_key=place_key_from_url(args.url))
+                    lead = extract_lead(page, listing, args.url)
+                    if lead and lead_passes(
+                        lead,
+                        min_rating=args.min_rating,
+                        require_website=args.with_website,
+                        skip_closed=args.skip_closed,
+                    ):
+                        now = datetime.now().isoformat(timespec="seconds")
+                        store.save_lead(conn, lead, now)
+                        run_leads.append(lead)
+                        events.emit(events.LEAD, {"name": lead.name, "website": lead.website, "phone": lead.phone})
+                else:
+                    outcome = scrape_query(
+                        page,
+                        conn,
+                        args.query.strip(),
+                        run_leads,
+                        limit=max(1, int(args.limit)),
+                        filters={
+                            "min_rating": args.min_rating,
+                            "require_website": args.with_website,
+                            "skip_closed": args.skip_closed,
+                        },
+                    )
     except BlockDetected as exc:
         outcome = "blocked"
         log.warning("%s", exc)

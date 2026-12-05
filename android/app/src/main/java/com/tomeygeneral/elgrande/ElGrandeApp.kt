@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 class ElGrandeApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        AndroidWebViewScraper.init(this)
         ensurePythonStarted(this)
         createNotificationChannel()
         scheduleAutopilotWorker(this)
