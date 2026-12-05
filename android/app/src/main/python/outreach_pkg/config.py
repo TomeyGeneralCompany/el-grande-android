@@ -311,10 +311,10 @@ def reload_runtime_settings() -> None:
         "OUTREACH_REPLY_NOTE",
         "Not a fit? Just reply UNSUBSCRIBE and we will remove your address permanently.",
     )
-    services, keywords = _load_outreach_services()
+    custom_services, custom_keywords = parse_outreach_services(os.environ.get("OUTREACH_SERVICES", ""))
     OUTREACH_OFFER["what_you_sell"] = os.environ.get("OUTREACH_WHAT_YOU_SELL", "").strip() or OUTREACH_OFFER["what_you_sell"]
-    OUTREACH_OFFER["services"] = services
-    OUTREACH_OFFER["service_keywords"] = keywords
+    OUTREACH_OFFER["services"] = custom_services or _DEFAULT_OUTREACH_SERVICES
+    OUTREACH_OFFER["service_keywords"] = custom_keywords or _DEFAULT_SERVICE_KEYWORDS
     OUTREACH_OFFER["angle"] = os.environ.get("OUTREACH_ANGLE", "").strip() or OUTREACH_OFFER["angle"]
     OUTREACH_TEMPLATE["greeting"] = os.environ.get("OUTREACH_TEMPLATE_GREETING", "").strip()
     OUTREACH_TEMPLATE["business_intro"] = os.environ.get("OUTREACH_TEMPLATE_INTRO", "").strip()

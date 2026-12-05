@@ -152,20 +152,21 @@ class AndroidRuntimeTests(unittest.TestCase):
             env_file = Path(td) / "desk.env"
             env_file.write_text(
                 "OUTREACH_WEBSITE=https://tomeygeneral.example\n"
-                "OUTREACH_SENDER_NAME=Isaiah Tomey\n"
-                "OUTREACH_COMPANY=Tomey General Company\n"
+                "OUTREACH_FROM_NAME=Isaiah Tomey\n"
+                "OUTREACH_BUSINESS_NAME=Tomey General Company\n"
                 "SMTP_HOST=smtp.gmail.com\n"
-                "SMTP_USER=owner@example.com\n",
+                "SMTP_EMAIL=owner@example.com\n",
                 encoding="utf-8",
             )
             old_env_path = os.environ.get("OUTLEAD_ENV_FILE")
             try:
                 os.environ["OUTLEAD_ENV_FILE"] = str(env_file)
                 config.reload_runtime_settings()
-                self.assertEqual(config.OUTREACH_IDENTITY["website"], "https://tomeygeneral.example")
-                self.assertEqual(config.OUTREACH_IDENTITY["sender_name"], "Isaiah Tomey")
+                self.assertEqual(config.OUTREACH_IDENTITY["website"], "tomeygeneral.example")
+                self.assertEqual(config.OUTREACH_IDENTITY["from_name"], "Isaiah Tomey")
+                self.assertEqual(config.OUTREACH_IDENTITY["business_name"], "Tomey General Company")
                 self.assertEqual(config.SMTP["host"], "smtp.gmail.com")
-                self.assertEqual(config.SMTP["user"], "owner@example.com")
+                self.assertEqual(config.SMTP["email"], "owner@example.com")
             finally:
                 if old_env_path is None:
                     os.environ.pop("OUTLEAD_ENV_FILE", None)
