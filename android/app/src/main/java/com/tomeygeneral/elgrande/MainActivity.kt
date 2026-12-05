@@ -21,6 +21,7 @@ import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -199,6 +200,23 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Throwable) {
                     }
                     return true
+                }
+
+                override fun onReceivedError(
+                    view: WebView,
+                    request: WebResourceRequest,
+                    error: WebResourceError
+                ) {
+                    if (!request.isForMainFrame) return
+                    val u = request.url?.toString() ?: return
+                    if (u.startsWith("http://127.0.0.1:") || u.startsWith("http://localhost:")) {
+                        handler.postDelayed({
+                            try {
+                                view.loadUrl(u)
+                            } catch (_: Throwable) {
+                            }
+                        }, 1200L)
+                    }
                 }
             }
 
@@ -614,7 +632,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     if (Python.isStarted()) {
                         val raw = Python.getInstance().getModule("android_runtime")
-                            .callAttr("health_json").toString()
+                            .callAttr("fast_ready_json").toString()
                         val obj = JSONObject(raw)
                         val deskOk = obj.optBoolean("desk_ok", false)
                         val outreachOk = obj.optBoolean("outreach_ok", false)
@@ -632,7 +650,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 } catch (_: Throwable) {
                 }
-                Thread.sleep(350)
+                Thread.sleep(200)
             }
             runOnUiThread {
                 splashOverlay.visibility = View.GONE
@@ -657,6 +675,11 @@ class MainActivity : AppCompatActivity() {
                     appendLine("On-device llama-server binary: ${if (binOk) "BUNDLED" else "NOT BUNDLED"}")
                     appendLine("Active AI backend: ${obj.optString("ai_backend_url")} (${obj.optString("ai_backend_mode")})")
                     append("Autopilot schedule: ${if (obj.optBoolean("autopilot_enabled")) "RUNNING (15-min WorkManager)" else "PAUSED"}")
+                    val errs = obj.optJSONObject("errors")
+                    if (errs != null && errs.length() > 0) {
+                        appendLine()
+                        append("Service warnings: $errs")
+                    }
                 }
                 runOnUiThread { aiHealthText.text = summary }
             } catch (t: Throwable) {

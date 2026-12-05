@@ -154,7 +154,7 @@ object LocalAiManager {
         synchronized(procLock) {
             if (isServerRunning()) return true
             return try {
-                val cores = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+                val cores = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
                 val pb = ProcessBuilder(
                     bin.absolutePath,
                     "-m", model.absolutePath,

@@ -927,8 +927,11 @@ def render_ticket(ticket_id, notice=""):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def response_headers(self,code=200,typ="text/html; charset=utf-8",csp=None):
+    def response_headers(self,code=200,typ="text/html; charset=utf-8",csp=None,length=None):
         self.send_response(code);self.send_header("Content-Type",typ)
+        if length is not None:
+            self.send_header("Content-Length",str(int(length)))
+        self.send_header("Connection","close")
         self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Security-Policy",csp or "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self.send_header("X-Frame-Options","DENY");self.end_headers()
@@ -1005,30 +1008,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control","no-store");self.end_headers();return False
         return True
     def response_text(self,content,code=200,typ="text/html; charset=utf-8"):
-        self.response_headers(code,typ);self.wfile.write(content.encode("utf-8"))
+        raw=content.encode("utf-8")
+        self.response_headers(code,typ,length=len(raw));self.wfile.write(raw)
     def _render_setup(self,settings,error="",notice="",code=200):
         nonce=secrets.token_urlsafe(16)
         page=setup_wizard.page(settings,error=error,notice=notice,nonce=nonce)
         csp=("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
              "script-src 'nonce-"+nonce+"'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-        self.response_headers(code,"text/html; charset=utf-8",csp=csp)
-        self.wfile.write(page.encode("utf-8"))
+        raw=page.encode("utf-8")
+        self.response_headers(code,"text/html; charset=utf-8",csp=csp,length=len(raw))
+        self.wfile.write(raw)
     def _render_templates(self,settings,*,edit_id="",clone_id="",status="",error="",code=200):
         nonce=secrets.token_urlsafe(16)
         page=email_templates.render_page(
             settings,edit_id=edit_id,clone_id=clone_id,status=status,error=error,nonce=nonce)
         csp=("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
              "script-src 'nonce-"+nonce+"'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-        self.response_headers(code,"text/html; charset=utf-8",csp=csp)
-        self.wfile.write(page.encode("utf-8"))
+        raw=page.encode("utf-8")
+        self.response_headers(code,"text/html; charset=utf-8",csp=csp,length=len(raw))
+        self.wfile.write(raw)
     def _render_pos_html(self,page_html,nonce,code=200):
         csp=("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
              "script-src 'nonce-"+nonce+"'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-        self.response_headers(code,"text/html; charset=utf-8",csp=csp)
-        self.wfile.write(page_html.encode("utf-8"))
+        raw=page_html.encode("utf-8")
+        self.response_headers(code,"text/html; charset=utf-8",csp=csp,length=len(raw))
+        self.wfile.write(raw)
     def _json_response(self,payload,code=200):
-        self.response_headers(code,"application/json; charset=utf-8")
-        self.wfile.write(json.dumps(payload).encode("utf-8"))
+        raw=json.dumps(payload).encode("utf-8")
+        self.response_headers(code,"application/json; charset=utf-8",length=len(raw))
+        self.wfile.write(raw)
     def _license_guard_check(self, path, method="GET"):
         """Enforce embedded scripture integrity and hardware-locked licensing on every request."""
         if path in ("/brand/tomey.png", "/brand/devoll.png", "/brand/custom-logo.png"):
@@ -1074,15 +1082,17 @@ class Handler(BaseHTTPRequestHandler):
             asset=Path(__file__).resolve().parent/"brand"/path.rsplit("/",1)[-1]
             if not asset.is_file():
                 return self.response_text("Brand image missing",404,"text/plain")
-            self.response_headers(200,"image/png")
-            self.wfile.write(asset.read_bytes())
+            raw=asset.read_bytes()
+            self.response_headers(200,"image/png",length=len(raw))
+            self.wfile.write(raw)
             return
         if path=="/brand/custom-logo.png":
             logo=office_settings.custom_logo_path()
             if logo is None or not logo.is_file():
                 return self.response_text("Custom logo not set",404,"text/plain")
-            self.response_headers(200,"image/png")
-            self.wfile.write(logo.read_bytes())
+            raw=logo.read_bytes()
+            self.response_headers(200,"image/png",length=len(raw))
+            self.wfile.write(raw)
             return
         if path=="/":
             if office_settings.needs_setup():

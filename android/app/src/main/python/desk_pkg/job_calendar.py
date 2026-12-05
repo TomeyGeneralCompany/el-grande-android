@@ -40,7 +40,10 @@ CSS = """
 """
 
 def today():
-    return datetime.now(ZoneInfo("America/Detroit")).date()
+    try:
+        return datetime.now(ZoneInfo("America/Detroit")).date()
+    except Exception:
+        return datetime.now().astimezone().date()
 
 def parse_month(value, current):
     try:

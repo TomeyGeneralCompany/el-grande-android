@@ -14,8 +14,8 @@ android {
         applicationId = "com.tomeygeneral.elgrande"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1829
-        versionName = "0.18.29"
+        versionCode = 1830
+        versionName = "0.18.30"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -79,6 +79,7 @@ chaquopy {
             install("python-dotenv==1.0.1")
             install("pillow")
             install("reportlab==4.2.5")
+            install("tzdata")
         }
     }
 }

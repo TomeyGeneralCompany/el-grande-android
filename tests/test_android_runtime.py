@@ -280,5 +280,48 @@ class AndroidRuntimeTests(unittest.TestCase):
                 else:
                     os.environ["OUTLEAD_HOME"] = old_home
 
+    def test_desk_main_page_works_without_system_zoneinfo_and_sets_content_length(self):
+        import desk
+        import job_calendar
+        import dashboard_overview
+
+        orig_jc_zi = job_calendar.ZoneInfo
+        orig_do_zi = dashboard_overview.ZoneInfo
+        orig_db = desk.DB
+        orig_android = os.environ.get("EL_GRANDE_ANDROID")
+
+        def _broken_zoneinfo(key):
+            raise KeyError(f"Simulated missing Android tzdata for {key}")
+
+        with tempfile.TemporaryDirectory() as td:
+            desk.DB = Path(td) / "tickets.sqlite3"
+            os.environ["EL_GRANDE_ANDROID"] = "1"
+            job_calendar.ZoneInfo = _broken_zoneinfo
+            dashboard_overview.ZoneInfo = _broken_zoneinfo
+            try:
+                desk.init()
+                srv = ThreadingHTTPServer(("127.0.0.1", 0), desk.Handler)
+                port = srv.server_address[1]
+                t = threading.Thread(target=srv.serve_forever, daemon=True)
+                t.start()
+                try:
+                    for path in ("/", "/health", "/settings", "/settings/templates", "/pos"):
+                        with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as r:
+                            body = r.read()
+                            self.assertEqual(r.status, 200, f"GET {path} failed")
+                            self.assertIsNotNone(r.headers.get("Content-Length"), f"Missing Content-Length on {path}")
+                            self.assertEqual(int(r.headers["Content-Length"]), len(body))
+                finally:
+                    srv.shutdown()
+                    srv.server_close()
+            finally:
+                job_calendar.ZoneInfo = orig_jc_zi
+                dashboard_overview.ZoneInfo = orig_do_zi
+                desk.DB = orig_db
+                if orig_android is None:
+                    os.environ.pop("EL_GRANDE_ANDROID", None)
+                else:
+                    os.environ["EL_GRANDE_ANDROID"] = orig_android
+
 if __name__ == "__main__":
     unittest.main()

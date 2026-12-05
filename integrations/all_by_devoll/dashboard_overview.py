@@ -16,7 +16,11 @@ def money(value):return "$"+format(Decimal(value),",.2f")
 def local_day(value):
     try:
         dt=datetime.fromisoformat(str(value).replace("Z","+00:00"))
-        if dt.tzinfo:dt=dt.astimezone(ZoneInfo("America/Detroit"))
+        if dt.tzinfo:
+            try:
+                dt=dt.astimezone(ZoneInfo("America/Detroit"))
+            except Exception:
+                dt=dt.astimezone()
         return dt.date()
     except (ValueError,TypeError):return None
 def pair_rows(rows):

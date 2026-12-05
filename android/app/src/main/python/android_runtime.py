@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -297,28 +298,39 @@ def _supervise(name: str, fn) -> None:
             time.sleep(3)
 
 
+class _ReuseThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def _port_open(port: int, timeout: float = 0.15) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
 def _serve_ollama_bridge() -> None:
-    server = ThreadingHTTPServer(("127.0.0.1", 11434), _OllamaBridgeHandler)
-    server.daemon_threads = True
+    server = _ReuseThreadingHTTPServer(("127.0.0.1", 11434), _OllamaBridgeHandler)
     server.serve_forever()
 
 
 def _serve_qwen_controller() -> None:
     import qwen_controller_server as qcs
-    server = ThreadingHTTPServer(("127.0.0.1", qcs.PORT), qcs.Handler)
-    server.daemon_threads = True
+    server = _ReuseThreadingHTTPServer(("127.0.0.1", qcs.PORT), qcs.Handler)
     server.serve_forever()
 
 
 def _serve_desk() -> None:
     import desk
     desk.init()
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), desk.Handler)
-    server.daemon_threads = True
+    server = _ReuseThreadingHTTPServer(("127.0.0.1", 8765), desk.Handler)
     server.serve_forever()
 
 
 def _serve_outreach() -> None:
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
     try:
         import seed_initial_contacts
         seed_initial_contacts.main()
@@ -397,13 +409,24 @@ def start_all(files_dir: str, ai_backend_url: str = "http://127.0.0.1:11435") ->
 
         _STARTED = True
 
-    # Wait briefly for HTTP servers to bind
+    # Wait briefly for local TCP ports to bind (<2ms per check, zero GIL stalls)
     deadline = time.monotonic() + 12.0
     while time.monotonic() < deadline:
-        if _check_tcp(8765, "/health") and _check_tcp(5050, "/api/status"):
+        if _port_open(8765) and _port_open(5050):
             break
-        time.sleep(0.25)
-    return health_json()
+        time.sleep(0.15)
+    return fast_ready_json()
+
+
+def fast_ready_json() -> str:
+    """Instant (<2ms) TCP port readiness check used during splash screen boot."""
+    return json.dumps({
+        "started": _STARTED,
+        "desk_ok": _port_open(8765),
+        "outreach_ok": _port_open(5050),
+        "controller_ok": _port_open(8766),
+        "errors": dict(_LAST_ERRORS),
+    })
 
 
 def health_json() -> str:

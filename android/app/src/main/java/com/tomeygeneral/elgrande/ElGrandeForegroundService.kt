@@ -27,12 +27,23 @@ class ElGrandeForegroundService : Service() {
         executor.execute {
             try {
                 ElGrandeApp.ensurePythonStarted(this)
-                LocalAiManager.startLocalServerIfReady(this)
                 val backendUrl = LocalAiManager.getConfiguredBackendUrl(this)
                 val py = Python.getInstance()
                 val mod = py.getModule("android_runtime")
                 val status = mod.callAttr("start_all", filesDir.absolutePath, backendUrl).toString()
                 Log.i(TAG, "El Grande Android runtime ready: $status")
+                // Start on-device Qwen engine lazily after Desk & Outreach are already serving
+                Thread({
+                    try {
+                        Thread.sleep(3500L)
+                        LocalAiManager.startLocalServerIfReady(applicationContext)
+                    } catch (_: Throwable) {
+                    }
+                }, "eg-llama-boot").apply {
+                    isDaemon = true
+                    priority = Thread.MIN_PRIORITY
+                    start()
+                }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error starting El Grande runtime", t)
             }

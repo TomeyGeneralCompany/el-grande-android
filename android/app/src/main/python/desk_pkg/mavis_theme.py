@@ -194,11 +194,12 @@ gap:6px 18px;font-weight:600}
  .sidebar-links a {font-size:15px;padding:13px}
 }
 @media(max-width:800px) {
- .dashboard-layout {display:block}
+ .dashboard-layout {display:block;padding:0 10px}
  .sidebar-brand {display:none}
- .sidebar-links {flex-direction:row;flex-wrap:wrap;margin:8px 0 15px;gap:7px}
- .sidebar-links a {font-size:13px;padding:9px 12px}
+ .sidebar-links {flex-direction:row;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:8px 0 12px;padding-bottom:6px;gap:8px;scrollbar-width:thin}
+ .sidebar-links a {flex:none;white-space:nowrap;font-size:13px;padding:9px 13px}
  .sidebar-bottom {display:none}
+ .panel {overflow-x:auto}
  .dashboard-header {min-height:110px}
  .dashboard-title strong {font-size:34px}
  .dashboard-title small {font-size:11px}

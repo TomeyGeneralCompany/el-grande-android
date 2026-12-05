@@ -5,10 +5,7 @@ import trade_config
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
-from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import letter
-from reportlab.lib.colors import HexColor
-from reportlab.lib.utils import simpleSplit
+
 
 ROOT=Path.home()/".local"/"share"/"el-grande"/"invoices"
 def path_for(number,root=None):
@@ -23,6 +20,10 @@ def render(ticket,completed,out):
     if not total.is_finite() or total<0 or (completed is not None and
             total!=Decimal(str(completed["actual_invoice"]))):
         raise ValueError("Customer invoice does not agree with final bill")
+    from reportlab.pdfgen import canvas
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib.colors import HexColor
+    from reportlab.lib.utils import simpleSplit
     c=canvas.Canvas(str(out),pagesize=letter,pageCompression=1,invariant=1)
     business=clean(os.environ.get("OUTREACH_BUSINESS_NAME","").strip() or "All by Devoll",60)
     tagline=clean(os.environ.get("OUTREACH_TAGLINE","").strip(),60)

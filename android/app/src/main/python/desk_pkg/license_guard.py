@@ -336,14 +336,24 @@ def compute_covenant_digest() -> tuple[str, list[str]]:
     return h.hexdigest(), broken
 
 
+_ANDROID_COVENANT_CACHE: tuple[bool, str, list[str]] | None = None
+_ANDROID_FP_CACHE: tuple[str, str] | None = None
+
+
 def verify_covenant_integrity() -> tuple[bool, str, list[str]]:
     """Check whether all 7 embedded scripture anchors are intact.
 
     Returns (ok, live_digest, broken_modules).
     """
+    global _ANDROID_COVENANT_CACHE
+    if os.environ.get("EL_GRANDE_ANDROID") == "1" and _ANDROID_COVENANT_CACHE is not None:
+        return _ANDROID_COVENANT_CACHE
     live_digest, broken = compute_covenant_digest()
     ok = (not broken) and hmac.compare_digest(live_digest, EXPECTED_COVENANT_SHA256)
-    return ok, live_digest, broken
+    res = (ok, live_digest, broken)
+    if ok and os.environ.get("EL_GRANDE_ANDROID") == "1":
+        _ANDROID_COVENANT_CACHE = res
+    return res
 
 
 # ---------------------------------------------------------------------------
@@ -404,14 +414,23 @@ def _collect_hardware_signals() -> dict[str, str]:
 
 def machine_fingerprint() -> tuple[str, str]:
     """Return (hardware_hash_hex, formatted_machine_id) bound to this hardware & covenant digest."""
-    signals = _collect_hardware_signals()
-    live_digest, _ = compute_covenant_digest()
+    global _ANDROID_FP_CACHE
+    if os.environ.get("EL_GRANDE_ANDROID") == "1" and _ANDROID_FP_CACHE is not None:
+        return _ANDROID_FP_CACHE
+    if os.environ.get("EL_GRANDE_ANDROID") == "1":
+        signals = {"arch": platform.machine().lower(), "node": platform.node().lower()}
+        _, live_digest, _ = verify_covenant_integrity()
+    else:
+        signals = _collect_hardware_signals()
+        live_digest, _ = compute_covenant_digest()
     canonical = json.dumps(signals, sort_keys=True, separators=(",", ":"))
     hw_hash = hashlib.sha256(
         f"EL-GRANDE-HW-V1:{live_digest}:{canonical}".encode("utf-8")
     ).hexdigest()
     short = hw_hash[:16].upper()
     mid = f"ELG-HW-{short[0:4]}-{short[4:8]}-{short[8:12]}-{short[12:16]}"
+    if os.environ.get("EL_GRANDE_ANDROID") == "1":
+        _ANDROID_FP_CACHE = (hw_hash, mid)
     return hw_hash, mid
 
 

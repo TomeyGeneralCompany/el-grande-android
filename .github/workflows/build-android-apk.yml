@@ -109,32 +109,32 @@ jobs:
           mkdir -p dist
           APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK_SRC"
-          cp "$APK_SRC" dist/El-Grande-Android-v0.18.29.apk
-          sha256sum dist/El-Grande-Android-v0.18.29.apk > dist/El-Grande-Android-v0.18.29.apk.sha256
+          cp "$APK_SRC" dist/El-Grande-Android-v0.18.30.apk
+          sha256sum dist/El-Grande-Android-v0.18.30.apk > dist/El-Grande-Android-v0.18.30.apk.sha256
           ls -lh dist/
 
       - name: Upload APK build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: El-Grande-Android-v0.18.29
-          path: dist/El-Grande-Android-v0.18.29.apk*
+          name: El-Grande-Android-v0.18.30
+          path: dist/El-Grande-Android-v0.18.30.apk*
 
       - name: Publish GitHub Release with direct APK download
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.18.29-android
-          name: El Grande Android v0.18.29
+          tag_name: v0.18.30-android
+          name: El Grande Android v0.18.30
           body: |
-            Standalone Android APK for **El Grande v0.18.29** (Tomey General Company).
+            Standalone Android APK for **El Grande v0.18.30** (Tomey General Company).
 
             ### Direct Phone Install
-            1. Download **El-Grande-Android-v0.18.29.apk** onto your Android phone (Android 8.0+ / arm64-v8a) and tap to install.
+            1. Download **El-Grande-Android-v0.18.30.apk** onto your Android phone (Android 8.0+ / arm64-v8a) and tap to install.
             2. Open **El Grande**, tap the **Local AI** tab at the bottom, and tap **Download Qwen3 1.7B** (fast, ~1.1 GB) or **Download Qwen3 4B** (~2.5 GB) once — or import any `.gguf` file from phone storage.
             3. Tap **Allow Unrestricted Background Running** so Android never pauses your Autopilot or local servers.
 
             Once installed, El Grande runs 100% locally on your phone forever with zero GitHub dependency.
           files: |
-            dist/El-Grande-Android-v0.18.29.apk
-            dist/El-Grande-Android-v0.18.29.apk.sha256
+            dist/El-Grande-Android-v0.18.30.apk
+            dist/El-Grande-Android-v0.18.30.apk.sha256
           make_latest: true
