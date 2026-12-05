@@ -1,0 +1,140 @@
+name: Build El Grande Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout el-grande-android
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.11 (matches Chaquopy 3.11)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python build & test helpers
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install pillow python-dotenv
+
+      - name: Sync Desk & Outreach Python modules + Tomey icons
+        run: |
+          python3 scripts/sync_android_python.py
+          python3 -m unittest tests/test_android_runtime.py -v
+
+      - name: Build static ARM64 llama-server binary with Android NDK
+        run: |
+          set -euo pipefail
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            NDK_DIR="$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          echo "Using Android NDK: $NDK_DIR"
+          test -d "$NDK_DIR"
+
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
+          cmake -S /tmp/llama.cpp -B /tmp/llama-android-build \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_OPENMP=OFF \
+            -DGGML_LLAMAFILE=OFF \
+            -DLLAMA_CURL=OFF \
+            -DLLAMA_BUILD_SERVER=ON \
+            -DLLAMA_BUILD_TESTS=OFF \
+            -DLLAMA_BUILD_EXAMPLES=OFF \
+            -DLLAMA_BUILD_TOOLS=ON
+          cmake --build /tmp/llama-android-build --target llama-server -j"$(nproc)"
+
+          BIN_PATH="$(find /tmp/llama-android-build -type f -name 'llama-server' | head -n 1)"
+          test -f "$BIN_PATH"
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp "$BIN_PATH" android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+
+          STRIP_BIN="$(find "$NDK_DIR/toolchains/llvm/prebuilt" -name 'llvm-strip' | head -n 1 || true)"
+          if [ -n "$STRIP_BIN" ] && [ -x "$STRIP_BIN" ]; then
+            "$STRIP_BIN" --strip-unneeded android/app/src/main/jniLibs/arm64-v8a/libllama_server.so || true
+          fi
+          chmod +x android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+          file android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+          ls -lh android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
+
+      - name: Prepare release signing keystore
+        run: |
+          set -euo pipefail
+          KS="/tmp/el-grande-release.jks"
+          if [ -n "${{ secrets.EL_GRANDE_KEYSTORE_B64 }}" ]; then
+            echo "${{ secrets.EL_GRANDE_KEYSTORE_B64 }}" | base64 -d > "$KS"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS" \
+              -storepass elgrande2026 \
+              -alias elgrande \
+              -keypass elgrande2026 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=El Grande, OU=Tomey General Company, O=Tomey General Company LLC, L=Manistee, ST=MI, C=US"
+          fi
+          echo "EL_GRANDE_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "EL_GRANDE_KEYSTORE_PASS=${EL_GRANDE_KEYSTORE_PASS:-elgrande2026}" >> "$GITHUB_ENV"
+          echo "EL_GRANDE_KEY_ALIAS=${EL_GRANDE_KEY_ALIAS:-elgrande}" >> "$GITHUB_ENV"
+          echo "EL_GRANDE_KEY_PASS=${EL_GRANDE_KEY_PASS:-elgrande2026}" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Assemble Release APK
+        run: |
+          gradle -p android assembleRelease --no-daemon --stacktrace
+          mkdir -p dist
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          cp "$APK_SRC" dist/El-Grande-Android-v0.18.28.apk
+          sha256sum dist/El-Grande-Android-v0.18.28.apk > dist/El-Grande-Android-v0.18.28.apk.sha256
+          ls -lh dist/
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: El-Grande-Android-v0.18.28
+          path: dist/El-Grande-Android-v0.18.28.apk*
+
+      - name: Publish GitHub Release with direct APK download
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.18.28-android
+          name: El Grande Android v0.18.28
+          body: |
+            Standalone Android APK for **El Grande v0.18.28** (Tomey General Company).
+
+            ### Direct Phone Install
+            1. Download **El-Grande-Android-v0.18.28.apk** onto your Android phone (Android 8.0+ / arm64-v8a) and tap to install.
+            2. Open **El Grande**, tap the **Local AI** tab at the bottom, and tap **Download Qwen3 1.7B** (fast, ~1.1 GB) or **Download Qwen3 4B** (~2.5 GB) once — or import any `.gguf` file from phone storage.
+            3. Tap **Allow Unrestricted Background Running** so Android never pauses your Autopilot or local servers.
+
+            Once installed, El Grande runs 100% locally on your phone forever with zero GitHub dependency.
+          files: |
+            dist/El-Grande-Android-v0.18.28.apk
+            dist/El-Grande-Android-v0.18.28.apk.sha256
+          make_latest: true

@@ -68,14 +68,66 @@ def _pump_stdout(proc):
         _run["events"].append(("done", ""))
 
 
+def _run_android_job_in_thread(cmd: list[str], label: str):
+    """Execute outreach CLI scripts in-process on Android (where sys.executable is unavailable)."""
+    import importlib
+    import logging
+
+    class _StreamHandler(logging.Handler):
+        def emit(self, record):
+            try:
+                msg = self.format(record)
+            except Exception:
+                msg = str(record.getMessage())
+            with _run["lock"]:
+                _run["events"].append(("log", msg))
+
+    handler = _StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+    root_log = logging.getLogger()
+    root_log.addHandler(handler)
+    try:
+        with _run["lock"]:
+            _run["events"].append(("log", f"Starting {label}..."))
+        script_idx = next((i for i, a in enumerate(cmd) if str(a).endswith(".py")), -1)
+        if script_idx < 0:
+            raise RuntimeError(f"Unsupported Android command: {cmd}")
+        script_name = Path(cmd[script_idx]).stem
+        script_args = list(cmd[script_idx + 1:])
+        mod = importlib.import_module(script_name)
+        if script_args:
+            mod.main(script_args)
+        else:
+            mod.main()
+        with _run["lock"]:
+            _run["events"].append(("log", f"Finished {label}."))
+    except Exception as exc:
+        with _run["lock"]:
+            _run["events"].append(("log", f"Error in {label}: {exc}"))
+    finally:
+        root_log.removeHandler(handler)
+        with _run["lock"]:
+            _run["done"] = True
+            _run["proc"] = None
+            _run["events"].append(("done", ""))
+
+
 def _launch(cmd: list[str], label: str, kind: str = "job"):
     with _run["lock"]:
-        if _run["proc"] and _run["proc"].poll() is None:
+        active_proc = _run["proc"]
+        busy = (
+            (active_proc is not None and hasattr(active_proc, "poll") and active_proc.poll() is None)
+            or (active_proc is None and not _run["done"])
+        )
+        if busy:
             return jsonify({"error": "A background job is already running."}), 409
         _run["events"] = []
         _run["done"] = False
         _run["kind"] = kind
         _run["label"] = label
+    if os.environ.get("EL_GRANDE_ANDROID") == "1":
+        threading.Thread(target=_run_android_job_in_thread, args=(cmd, label), daemon=True).start()
+        return jsonify({"ok": True, "command": label})
     env = {
         **os.environ,
         "PYTHONUNBUFFERED": "1",
@@ -106,6 +158,7 @@ def brand_logo():
     except Exception:
         pass
     for candidate in (
+        BASE.parent / "desk_pkg" / "brand" / "tomey.png",
         BASE.parent / "integrations" / "all_by_devoll" / "brand" / "tomey.png",
         Path("/opt/el-grande/integrations/all_by_devoll/brand/tomey.png"),
     ):

@@ -11,3 +11,12 @@ integrations/all_by_devoll/.env
 integrations/all_by_devoll/desk.env
 integrations/all_by_devoll/__pycache__/
 integrations/all_by_devoll/*.pyc
+# Android build outputs and native binaries built in CI
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/jniLibs/
+dist/
+*.apk
+*.jks

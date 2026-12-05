@@ -1,0 +1,206 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Email Campaigns | El Grande</title>
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/el-grande-theme.css">
+<body>
+<div class="dashboard-layout"><aside class="sidebar"><a href="http://127.0.0.1:8765/#dashboard" class="sidebar-brand" aria-label="Tomey General Company LLC"><img src="/brand/logo.png" alt="Tomey General Company LLC logo"></a><div class="sidebar-links"><a href="http://127.0.0.1:8765/#dashboard">⌂ &nbsp;Dashboard</a><a href="http://127.0.0.1:8765/#jobs">⚒ &nbsp;Jobs</a><a href="http://127.0.0.1:8765/#calendar">▦ &nbsp;Calendar</a><a href="http://127.0.0.1:8765/pos">▦ &nbsp;Point of Sale</a><a href="http://127.0.0.1:8765/inventory">Inventory</a><a href="http://127.0.0.1:8765/purchases">Purchase orders</a><a href="http://127.0.0.1:8765/work-orders">Work orders</a><a href="http://127.0.0.1:8765/recurring">↻ &nbsp;Recurring Plans</a><a href="http://127.0.0.1:8765/#jobs">♙ &nbsp;Customers</a><a href="http://127.0.0.1:8765/#jobs">▤ &nbsp;Invoices</a><a href="http://127.0.0.1:8765/bank">$ &nbsp;Money &amp; Banks</a><a href="http://127.0.0.1:8765/bank#cash-count">▣ &nbsp;Safe Count</a><a href="/prospects" class="active">◎ &nbsp;Prospects &amp; Outreach</a><a href="/dialer">☎ &nbsp;Power Dialer</a><a href="http://127.0.0.1:8765/reports/accountant">▥ &nbsp;Reports &amp; Tax Export</a><a href="http://127.0.0.1:8765/setup">✦ &nbsp;Setup Wizard</a><a href="http://127.0.0.1:8765/staff">♙ &nbsp;Staff &amp; Roles</a><a href="http://127.0.0.1:8765/owner-vault">⚿ &nbsp;Owner Vault</a><a href="http://127.0.0.1:8765/license">⚷ &nbsp;License</a><a href="http://127.0.0.1:8765/settings">⚙ &nbsp;Settings</a></div><div class="sidebar-bottom"><strong>● System status</strong><div>El Grande v0.18.22</div><a href="http://127.0.0.1:8765/health">View connection status</a></div></aside><div class="dashboard-workspace"><div class="dashboard-header"><div class="dashboard-title"><span class="separator"></span><div><strong>EL GRANDE</strong><small>Operations, outreach, and local AI workspace</small></div></div></div><hr class="dashboard-header-rule"><main class="dashboard-main"><nav class="outreach-subnav" aria-label="Outreach tools"><a href="/prospects">Prospects</a><a href="/">Lead Discovery</a><a href="/dialer">Power Dialer</a><a href="/email-drafts">Email Drafts</a><a href="/outreach" class="active">Campaigns</a><a href="/terminal">Run Log</a><a href="http://127.0.0.1:8765/settings/templates">Email Templates</a></nav><div class="page-intro"><h1>Email campaigns &amp; delivery</h1><div>Review campaign progress, test delivery to your safe test address, adjust follow-up spacing, and handle replies or opt-outs.</div></div>
+  <div class="stats" id="stats-row">
+    <div class="stat"><strong id="st-active">—</strong><span class="muted">Active sequences</span></div>
+    <div class="stat"><strong id="st-sent-today">—</strong><span class="muted">Sent today</span></div>
+    <div class="stat"><strong id="st-replied">—</strong><span class="muted">Replies</span></div>
+    <div class="stat"><strong id="st-completed">—</strong><span class="muted">Completed</span></div>
+    <div class="stat"><strong id="st-suppressed">—</strong><span class="muted">Suppressed</span></div>
+  </div>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <h2>Delivery controls</h2>
+        <p class="hint" id="health-line">Checking local outreach status…</p>
+      </div>
+      <div class="row">
+        <button type="button" id="btn-test-send">Send safe test email</button>
+        <button type="button" class="secondary" id="btn-dry-run">Preview due sends (dry run)</button>
+        <a class="btn secondary" href="/email-drafts">View Qwen Drafts</a>
+        <a class="btn secondary" href="http://127.0.0.1:8765/settings#outreach-email">Settings</a>
+      </div>
+    </div>
+    <p id="campaign-msg" class="hint" aria-live="polite" style="margin-top:8px"></p>
+  </section>
+
+  <section class="card">
+    <h2>Follow-up schedule (days from initial email)</h2>
+    <div class="row">
+      <label>Step 1 (initial)<input id="step-0" type="number" value="0" disabled style="width:80px"></label>
+      <label>Step 2 (follow-up)<input id="step-1" type="number" min="1" max="60" value="3" style="width:90px"></label>
+      <label>Step 3 (final)<input id="step-2" type="number" min="2" max="60" value="7" style="width:90px"></label>
+      <button type="button" id="btn-save-delays" style="margin-top:18px">Save timing</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Campaigns</h2>
+    <div style="overflow:auto">
+      <table>
+        <thead>
+          <tr><th>Campaign / source</th><th>Leads</th><th>Drafted</th><th>Due now</th><th>Sent</th><th>Replied</th><th>Action</th></tr>
+        </thead>
+        <tbody id="campaigns-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Replies &amp; items needing attention</h2>
+    <div style="overflow:auto">
+      <table>
+        <thead>
+          <tr><th>Business</th><th>Email</th><th>Status</th><th>Updated</th><th>Action</th></tr>
+        </thead>
+        <tbody id="attention-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main></div></div>
+<script>
+const msgEl = document.getElementById('campaign-msg');
+
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  if (cls) n.className = cls;
+  return n;
+}
+
+async function loadAll() {
+  try {
+    const [stats, health, camps, attn, seqCfg] = await Promise.all([
+      fetch('/api/outreach/stats').then(r => r.json()),
+      fetch('/api/outreach/health').then(r => r.json()),
+      fetch('/api/outreach/campaigns').then(r => r.json()),
+      fetch('/api/outreach/attention').then(r => r.json()),
+      fetch('/api/sequence-config').then(r => r.json()),
+    ]);
+    document.getElementById('st-active').textContent = stats.active ?? 0;
+    document.getElementById('st-sent-today').textContent = stats.sent_today ?? 0;
+    document.getElementById('st-replied').textContent = stats.replied ?? 0;
+    document.getElementById('st-completed').textContent = stats.completed ?? 0;
+    document.getElementById('st-suppressed').textContent = stats.suppressed ?? 0;
+    document.getElementById('health-line').textContent =
+      'Local Qwen model: ' + (health.llm_model || 'qwen3:4b') +
+      ' · Controller token: ' + (health.qwen_controller_set ? 'configured' : 'missing') +
+      ' · Live sending: ' + (health.dry_run ? 'dry-run only' : 'armed');
+
+    if (Array.isArray(seqCfg.delays)) {
+      if (seqCfg.delays[1] !== undefined) document.getElementById('step-1').value = seqCfg.delays[1];
+      if (seqCfg.delays[2] !== undefined) document.getElementById('step-2').value = seqCfg.delays[2];
+    }
+
+    const cBody = document.getElementById('campaigns-body');
+    cBody.replaceChildren();
+    if (!Array.isArray(camps) || !camps.length) {
+      const tr = document.createElement('tr');
+      const td = el('td', 'No campaigns yet. Discover or import prospects first.', 'muted');
+      td.colSpan = 7;
+      tr.append(td);
+      cBody.append(tr);
+    } else {
+      for (const c of camps) {
+        const tr = document.createElement('tr');
+        tr.append(el('td', c.query || 'General'));
+        tr.append(el('td', c.total ?? c.leads ?? 0));
+        tr.append(el('td', c.ready ?? c.drafted ?? 0));
+        tr.append(el('td', c.due_now ?? 0));
+        tr.append(el('td', c.sent ?? 0));
+        tr.append(el('td', c.replied ?? 0));
+        const tdAct = document.createElement('td');
+        if ((c.due_now || 0) > 0) {
+          const b = el('button', 'Send 1 due', 'secondary');
+          b.type = 'button';
+          b.onclick = async () => {
+            b.disabled = true;
+            msgEl.textContent = 'Starting live send for ' + c.query + '…';
+            const r = await fetch('/api/outreach/send-campaign', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({query: c.query, count: 1, order: 'oldest'}),
+            });
+            const d = await r.json();
+            msgEl.textContent = r.ok ? 'Started: ' + (d.command || 'sending') + ' — check Run Log.' : (d.error || 'Could not send.');
+            b.disabled = false;
+          };
+          tdAct.append(b);
+        } else {
+          tdAct.append(el('span', '—', 'muted'));
+        }
+        tr.append(tdAct);
+        cBody.append(tr);
+      }
+    }
+
+    const aBody = document.getElementById('attention-body');
+    aBody.replaceChildren();
+    const items = Array.isArray(attn) ? attn : (attn.items || []);
+    if (!items.length) {
+      const tr = document.createElement('tr');
+      const td = el('td', 'No pending replies or bounce alerts.', 'muted');
+      td.colSpan = 5;
+      tr.append(td);
+      aBody.append(tr);
+    } else {
+      for (const item of items) {
+        const tr = document.createElement('tr');
+        tr.append(el('td', item.name || item.place_key || ''));
+        tr.append(el('td', item.email || ''));
+        tr.append(el('td', item.stop_reason || item.status || ''));
+        tr.append(el('td', (item.updated_at || '').replace('T', ' ')));
+        const td = document.createElement('td');
+        if (item.place_key) {
+          const stopBtn = el('button', 'Stop', 'secondary');
+          stopBtn.type = 'button';
+          stopBtn.onclick = async () => {
+            await fetch('/api/lead/' + encodeURIComponent(item.place_key) + '/stop', {method: 'POST'});
+            loadAll();
+          };
+          td.append(stopBtn);
+        }
+        tr.append(td);
+        aBody.append(tr);
+      }
+    }
+  } catch (err) {
+    msgEl.textContent = 'Could not load campaign stats: ' + err.message;
+  }
+}
+
+document.getElementById('btn-test-send').onclick = async () => {
+  msgEl.textContent = 'Sending test email to your configured safe test address…';
+  const r = await fetch('/api/outreach/test-send', {method: 'POST'});
+  const d = await r.json();
+  msgEl.textContent = r.ok ? (d.message || 'Test email sent.') : (d.error || 'Test email failed.');
+};
+
+document.getElementById('btn-dry-run').onclick = async () => {
+  msgEl.textContent = 'Starting dry-run check…';
+  const r = await fetch('/api/outreach/start', {method: 'POST'});
+  const d = await r.json();
+  msgEl.textContent = r.ok ? 'Dry run started — view output on Run Log.' : (d.error || 'Could not start dry run.');
+};
+
+document.getElementById('btn-save-delays').onclick = async () => {
+  const s1 = parseInt(document.getElementById('step-1').value, 10);
+  const s2 = parseInt(document.getElementById('step-2').value, 10);
+  const r = await fetch('/api/sequence-config', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({delays: [0, s1, s2]}),
+  });
+  const d = await r.json();
+  msgEl.textContent = r.ok ? 'Saved sequence spacing: ' + d.delays.join(', ') + ' days.' : (d.error || 'Invalid spacing.');
+};
+
+loadAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lead Discovery | El Grande</title>
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/el-grande-theme.css">
+<body>
+<div class="dashboard-layout"><aside class="sidebar"><a href="http://127.0.0.1:8765/#dashboard" class="sidebar-brand" aria-label="Tomey General Company LLC"><img src="/brand/logo.png" alt="Tomey General Company LLC logo"></a><div class="sidebar-links"><a href="http://127.0.0.1:8765/#dashboard">⌂ &nbsp;Dashboard</a><a href="http://127.0.0.1:8765/#jobs">⚒ &nbsp;Jobs</a><a href="http://127.0.0.1:8765/#calendar">▦ &nbsp;Calendar</a><a href="http://127.0.0.1:8765/pos">▦ &nbsp;Point of Sale</a><a href="http://127.0.0.1:8765/inventory">Inventory</a><a href="http://127.0.0.1:8765/purchases">Purchase orders</a><a href="http://127.0.0.1:8765/work-orders">Work orders</a><a href="http://127.0.0.1:8765/recurring">↻ &nbsp;Recurring Plans</a><a href="http://127.0.0.1:8765/#jobs">♙ &nbsp;Customers</a><a href="http://127.0.0.1:8765/#jobs">▤ &nbsp;Invoices</a><a href="http://127.0.0.1:8765/bank">$ &nbsp;Money &amp; Banks</a><a href="http://127.0.0.1:8765/bank#cash-count">▣ &nbsp;Safe Count</a><a href="/prospects" class="active">◎ &nbsp;Prospects &amp; Outreach</a><a href="/dialer">☎ &nbsp;Power Dialer</a><a href="http://127.0.0.1:8765/reports/accountant">▥ &nbsp;Reports &amp; Tax Export</a><a href="http://127.0.0.1:8765/setup">✦ &nbsp;Setup Wizard</a><a href="http://127.0.0.1:8765/staff">♙ &nbsp;Staff &amp; Roles</a><a href="http://127.0.0.1:8765/owner-vault">⚿ &nbsp;Owner Vault</a><a href="http://127.0.0.1:8765/license">⚷ &nbsp;License</a><a href="http://127.0.0.1:8765/settings">⚙ &nbsp;Settings</a></div><div class="sidebar-bottom"><strong>● System status</strong><div>El Grande v0.18.22</div><a href="http://127.0.0.1:8765/health">View connection status</a></div></aside><div class="dashboard-workspace"><div class="dashboard-header"><div class="dashboard-title"><span class="separator"></span><div><strong>EL GRANDE</strong><small>Operations, outreach, and local AI workspace</small></div></div></div><hr class="dashboard-header-rule"><main class="dashboard-main"><nav class="outreach-subnav" aria-label="Outreach tools"><a href="/prospects">Prospects</a><a href="/" class="active">Lead Discovery</a><a href="/dialer">Power Dialer</a><a href="/email-drafts">Email Drafts</a><a href="/outreach">Campaigns</a><a href="/terminal">Run Log</a><a href="http://127.0.0.1:8765/settings/templates">Email Templates</a></nav><div class="page-intro"><h1>Lead discovery &amp; search</h1><div>Compile local businesses and company websites from the Chamber of Commerce or Google Maps, then scan websites for public emails and draft Qwen sequences automatically.</div></div>
+  <section class="card">
+    <h2>Quick pipeline actions</h2>
+    <p class="hint">The background 15-minute timer runs these automatically when enabled in Settings. Use these buttons to trigger an immediate manual pass.</p>
+    <div class="row">
+      <button type="button" id="btn-discover">Scan Chamber directory</button>
+      <button type="button" id="btn-prepare">Check &amp; draft saved prospects</button>
+      <button type="button" class="secondary" id="btn-qualify">Re-score local prospects</button>
+      <a class="btn secondary" href="/prospects">Open Prospects</a>
+      <a class="btn secondary" href="/dialer">Open Power Dialer</a>
+    </div>
+    <p id="action-status" class="hint" aria-live="polite" style="margin-top:10px"></p>
+  </section>
+
+  <section class="card">
+    <h2>Manual Google Maps search</h2>
+    <p class="hint">Search a specific trade and town (for example: <code>machine shop</code> in <code>Manistee MI</code>) and add deduplicated leads directly into your compiled list.</p>
+    <form id="scrape-form">
+      <div class="fields">
+        <label>Business type / trade<input id="niche" type="text" placeholder="welding shop, auto repair, marina"></label>
+        <label>City / area<input id="city" type="text" placeholder="Manistee MI"></label>
+        <label>Max results<input id="limit" type="number" min="5" max="100" value="30"></label>
+      </div>
+      <div class="row" style="margin-bottom:12px">
+        <label style="flex-direction:row;align-items:center;gap:6px"><input id="with-website" type="checkbox"> Only with website</label>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input id="skip-closed" type="checkbox" checked> Skip closed businesses</label>
+      </div>
+      <button type="submit" id="btn-search">Run Google Maps search</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2>Live output</h2>
+      <a href="/terminal">Open full Run Log</a>
+    </div>
+    <pre id="live-log" class="log">Ready.</pre>
+  </section>
+</main></div></div>
+<script>
+const logBox = document.getElementById('live-log');
+const statusEl = document.getElementById('action-status');
+let es = null;
+
+function appendLog(line) {
+  logBox.textContent += (logBox.textContent === 'Ready.' ? '' : '\n') + line;
+  if (logBox.textContent.startsWith('Ready.')) logBox.textContent = line;
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function followStream() {
+  if (es) es.close();
+  es = new EventSource('/stream');
+  es.addEventListener('log', ev => appendLog(ev.data));
+  es.addEventListener('done', () => {
+    appendLog('--- Run complete ---');
+    es.close();
+    es = null;
+  });
+}
+
+async function trigger(url, body, label) {
+  statusEl.textContent = label + '…';
+  logBox.textContent = '';
+  try {
+    const opts = {method: 'POST'};
+    if (body) {
+      opts.headers = {'Content-Type': 'application/json'};
+      opts.body = JSON.stringify(body);
+    }
+    const resp = await fetch(url, opts);
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data.error || 'Could not start job.');
+    statusEl.textContent = 'Running: ' + (data.command || label);
+    followStream();
+  } catch (err) {
+    statusEl.textContent = err.message;
+  }
+}
+
+document.getElementById('btn-discover').onclick = () => trigger('/api/prospects/discover', null, 'Scanning Chamber directory');
+document.getElementById('btn-prepare').onclick = () => trigger('/api/prospects/prepare', null, 'Checking emails and drafting Qwen sequences');
+document.getElementById('btn-qualify').onclick = () => trigger('/api/qualify/start', {force: true}, 'Re-scoring prospects');
+document.getElementById('scrape-form').onsubmit = ev => {
+  ev.preventDefault();
+  const niche = document.getElementById('niche').value.trim();
+  const city = document.getElementById('city').value.trim();
+  if (!niche || !city) {
+    statusEl.textContent = 'Enter both a business type and a city/area.';
+    return;
+  }
+  trigger('/start', {
+    niche,
+    city,
+    limit: parseInt(document.getElementById('limit').value, 10) || 30,
+    withWebsite: document.getElementById('with-website').checked,
+    skipClosed: document.getElementById('skip-closed').checked,
+    fields: ['basics', 'phone_website', 'ratings', 'emails'],
+  }, 'Searching ' + niche + ' in ' + city);
+};
+
+fetch('/api/status').then(r => r.json()).then(d => {
+  if (d.running) {
+    statusEl.textContent = 'Reconnected to active run: ' + (d.command || '');
+    followStream();
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Run Log | El Grande</title>
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="/el-grande-theme.css">
+<body>
+<div class="dashboard-layout"><aside class="sidebar"><a href="http://127.0.0.1:8765/#dashboard" class="sidebar-brand" aria-label="Tomey General Company LLC"><img src="/brand/logo.png" alt="Tomey General Company LLC logo"></a><div class="sidebar-links"><a href="http://127.0.0.1:8765/#dashboard">⌂ &nbsp;Dashboard</a><a href="http://127.0.0.1:8765/#jobs">⚒ &nbsp;Jobs</a><a href="http://127.0.0.1:8765/#calendar">▦ &nbsp;Calendar</a><a href="http://127.0.0.1:8765/pos">▦ &nbsp;Point of Sale</a><a href="http://127.0.0.1:8765/inventory">Inventory</a><a href="http://127.0.0.1:8765/purchases">Purchase orders</a><a href="http://127.0.0.1:8765/work-orders">Work orders</a><a href="http://127.0.0.1:8765/recurring">↻ &nbsp;Recurring Plans</a><a href="http://127.0.0.1:8765/#jobs">♙ &nbsp;Customers</a><a href="http://127.0.0.1:8765/#jobs">▤ &nbsp;Invoices</a><a href="http://127.0.0.1:8765/bank">$ &nbsp;Money &amp; Banks</a><a href="http://127.0.0.1:8765/bank#cash-count">▣ &nbsp;Safe Count</a><a href="/prospects" class="active">◎ &nbsp;Prospects &amp; Outreach</a><a href="/dialer">☎ &nbsp;Power Dialer</a><a href="http://127.0.0.1:8765/reports/accountant">▥ &nbsp;Reports &amp; Tax Export</a><a href="http://127.0.0.1:8765/setup">✦ &nbsp;Setup Wizard</a><a href="http://127.0.0.1:8765/staff">♙ &nbsp;Staff &amp; Roles</a><a href="http://127.0.0.1:8765/owner-vault">⚿ &nbsp;Owner Vault</a><a href="http://127.0.0.1:8765/license">⚷ &nbsp;License</a><a href="http://127.0.0.1:8765/settings">⚙ &nbsp;Settings</a></div><div class="sidebar-bottom"><strong>● System status</strong><div>El Grande v0.18.22</div><a href="http://127.0.0.1:8765/health">View connection status</a></div></aside><div class="dashboard-workspace"><div class="dashboard-header"><div class="dashboard-title"><span class="separator"></span><div><strong>EL GRANDE</strong><small>Operations, outreach, and local AI workspace</small></div></div></div><hr class="dashboard-header-rule"><main class="dashboard-main"><nav class="outreach-subnav" aria-label="Outreach tools"><a href="/prospects">Prospects</a><a href="/">Lead Discovery</a><a href="/dialer">Power Dialer</a><a href="/email-drafts">Email Drafts</a><a href="/outreach">Campaigns</a><a href="/terminal" class="active">Run Log</a><a href="http://127.0.0.1:8765/settings/templates">Email Templates</a></nav><div class="page-intro"><h1>Live run log</h1><div>Watch live progress for Chamber/Google discovery, website email verification, local Qwen drafting, and outreach passes.</div></div>
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <div>
+        <strong id="run-state">Idle</strong>
+        <span class="muted" id="run-cmd" style="margin-left:8px"></span>
+      </div>
+      <div class="row">
+        <button type="button" id="run-discover">Scan Chamber</button>
+        <button type="button" id="run-prepare">Prepare &amp; Draft</button>
+        <button type="button" class="secondary" id="run-dry">Dry-Run Outreach</button>
+        <button type="button" class="secondary" id="clear-log">Clear view</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <pre id="term-log" class="log">Waiting for a run…</pre>
+  </section>
+</main></div></div>
+<script>
+const term = document.getElementById('term-log');
+const runState = document.getElementById('run-state');
+const runCmd = document.getElementById('run-cmd');
+let es = null;
+
+function addLine(text) {
+  if (term.textContent === 'Waiting for a run…') term.textContent = '';
+  term.textContent += (term.textContent ? '\n' : '') + text;
+  term.scrollTop = term.scrollHeight;
+}
+
+function attachStream() {
+  if (es) es.close();
+  es = new EventSource('/stream');
+  es.addEventListener('log', ev => addLine(ev.data));
+  es.addEventListener('lead', ev => addLine('[lead] ' + ev.data));
+  es.addEventListener('sync', ev => addLine('[sync] ' + ev.data));
+  es.addEventListener('done', () => {
+    runState.textContent = 'Finished';
+    addLine('--- Run finished ---');
+    es.close();
+    es = null;
+  });
+}
+
+async function start(url, label) {
+  term.textContent = '';
+  runState.textContent = 'Starting…';
+  runCmd.textContent = label;
+  const resp = await fetch(url, {method: 'POST'});
+  const data = await resp.json();
+  if (!resp.ok) {
+    runState.textContent = 'Blocked';
+    addLine(data.error || 'Could not start run.');
+    return;
+  }
+  runState.textContent = 'Running';
+  runCmd.textContent = data.command || label;
+  attachStream();
+}
+
+document.getElementById('run-discover').onclick = () => start('/api/prospects/discover', 'Chamber discovery');
+document.getElementById('run-prepare').onclick = () => start('/api/prospects/prepare', 'Prepare & draft');
+document.getElementById('run-dry').onclick = () => start('/api/outreach/start', 'Dry-run outreach');
+document.getElementById('clear-log').onclick = () => { term.textContent = 'Waiting for a run…'; };
+
+fetch('/api/status').then(r => r.json()).then(d => {
+  if (d.running) {
+    runState.textContent = 'Running';
+    runCmd.textContent = d.command || '';
+    attachStream();
+  }
+}).catch(() => {});
+</script>
+</body>
+</html>

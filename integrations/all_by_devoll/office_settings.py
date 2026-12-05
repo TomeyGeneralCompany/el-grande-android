@@ -89,6 +89,12 @@ def _atomic_write_env(values):
         os.replace(tmp,HOME_CONFIG)
     finally:
         if os.path.exists(tmp):os.unlink(tmp)
+    if os.environ.get("EL_GRANDE_ANDROID")=="1":
+        try:
+            import config as _outreach_cfg
+            _outreach_cfg.reload_runtime_settings()
+        except Exception:
+            pass
 
 
 def custom_logo_path(settings=None):
